@@ -84,7 +84,9 @@ export function buildReminderMessage(
   slot: Slot,
   ad: AdRow | null,
   settings: BotSettings,
+  opts: { withCall?: boolean } = {},
 ) {
+  const withCall = opts.withCall ?? true;
   const inner: unknown[] = [];
 
   inner.push({
@@ -137,7 +139,7 @@ export function buildReminderMessage(
   const components: unknown[] = [];
   // ข้อความ V2 ใส่ content ไม่ได้ — @ คนไว้เหนือการ์ด ให้แจ้งเตือนเด้งจริง
   // แท็กอยู่หน้าบรรทัดเสมอ ให้เด้งแจ้งเตือน · ไม่มีแท็กแต่ตั้งบรรทัดเองไว้ ก็ยังโชว์
-  if (r.mention || r.call_text?.trim()) {
+  if (withCall && (r.mention || r.call_text?.trim())) {
     components.push({ type: TEXT, content: [r.mention, topLine(r)].filter(Boolean).join(' ') });
   }
   components.push({ type: CONTAINER, accent_color: accent(settings), components: inner });
@@ -145,6 +147,85 @@ export function buildReminderMessage(
   return {
     flags: IS_COMPONENTS_V2,
     components,
+    // แยกบรรทัดเรียกไปข้อความแรกแล้ว = การ์ดไม่ต้องเด้งซ้ำ
+    allowed_mentions: withCall ? allowedMentions(r.mention) : { parse: [] },
+  };
+}
+
+/** มีบรรทัดเรียกให้ส่งไหม (มีแท็ก หรือตั้งบรรทัดเรียกเอง) */
+export function hasCallLine(r: Pick<ReminderView, 'mention' | 'call_text'>): boolean {
+  return !!(r.mention || r.call_text?.trim());
+}
+
+/**
+ * ทาง A: บรรทัดเรียกเป็นข้อความธรรมดาแยก (มีช่อง content → แจ้งเตือนมือถือขึ้นประโยคเต็ม)
+ * ส่งก่อนการ์ด แล้วการ์ดส่งด้วย withCall: false
+ */
+export function buildCallMessage(r: ReminderView) {
+  return {
+    content: [r.mention, topLine(r)].filter(Boolean).join(' '),
+    allowed_mentions: allowedMentions(r.mention),
+  };
+}
+
+/**
+ * ทาง B: การ์ดแบบเก่า (embed) — ข้อความเดียว มีช่อง content ให้แจ้งเตือนมือถือ
+ * โครงตายตัว: หัวเล็ก → หัวเรื่อง → เนื้อหา → รูป → บรรทัดท้าย · ปุ่มอยู่นอกกล่อง
+ */
+export function buildReminderEmbedMessage(
+  r: ReminderView,
+  slot: Slot,
+  ad: AdRow | null,
+  settings: BotSettings,
+  now: Date = new Date(),
+) {
+  const info = [
+    `**${slot.hm}**`,
+    slot.total > 1 ? `**รอบ ${slot.round}/${slot.total}**` : null,
+    `**${formatDays(r.days)}**`,
+    `**โดย**  <@${r.created_by}>`,
+  ].filter(Boolean);
+  const description = [
+    r.message?.trim() ? quote(`${clip(r.message.trim(), 1500)} ♡`) : null,
+    `˚₊‧꒰ა  ⏰  ${info.join('  ·  ')}  ໒꒱  ‧₊˚`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const embed: Record<string, unknown> = {
+    color: accent(settings),
+    author: { name: '⋆｡˚ 🔔 KNOCK KNOCK · แจ้งเตือนประจำวัน ˚｡⋆' },
+    title: `${clip(r.title, 200)} ${TITLE_FACE}`,
+    description,
+    timestamp: now.toISOString(),
+  };
+  if (ad && isHttpUrl(ad.image_url)) {
+    embed.image = { url: ad.image_url };
+    embed.footer = { text: `📢 โฆษณา${ad.label ? ` ⋆ ${clip(ad.label, 80)}` : ''} ♡` };
+  }
+
+  const buttons: unknown[] = [];
+  const roleBtn = roleButton(r);
+  if (roleBtn) buttons.push(roleBtn);
+  buttons.push(HELP_BUTTON);
+  if (isHttpUrl(settings.donate_url)) buttons.push(linkButton('Donate', settings.donate_url, '💖'));
+  if (isHttpUrl(settings.contact_url)) buttons.push(linkButton('ติดต่อ', settings.contact_url, '💌'));
+  if (ad && isHttpUrl(ad.link_url)) buttons.push(linkButton(clip(ad.label || 'ดูเพิ่มเติม', 80), ad.link_url, '✨'));
+  const rows: unknown[] = [{ type: ACTION_ROW, components: buttons }];
+  if (r.id) {
+    rows.push({
+      type: ACTION_ROW,
+      components: [
+        { type: BUTTON, style: 2, label: 'แก้ไข', custom_id: `kk:edit:${r.id}`, emoji: { name: '✏️' } },
+        { type: BUTTON, style: 2, label: 'ลบแจ้งเตือนนี้', custom_id: `kk:del:${r.id}`, emoji: { name: '🗑️' } },
+      ],
+    });
+  }
+
+  return {
+    ...(hasCallLine(r) ? { content: [r.mention, topLine(r)].filter(Boolean).join(' ') } : {}),
+    embeds: [embed],
+    components: rows,
     allowed_mentions: allowedMentions(r.mention),
   };
 }

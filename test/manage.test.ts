@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canManage, dayChoices, daysInput, editModal, idChoices, readEditOptions, readModal } from '../src/manage';
 import { parseDays, WEEKDAYS, WEEKEND, ALL_DAYS } from '../src/schedule';
-import { buildReminderMessage, topLine } from '../src/message';
+import { buildReminderEmbedMessage, buildReminderMessage, topLine } from '../src/message';
 import type { ReminderRow } from '../src/db';
 import { isGuildAllowed, type Env } from '../src/discord';
 
@@ -111,5 +111,22 @@ describe('บรรทัดเรียกตั้งเองได้', () =
       { component: { custom_id: 'days', values: ['1'] } },
     ]);
     expect(f.call_text).toBeNull();
+  });
+});
+
+describe('การ์ดแบบ B (embed)', () => {
+  it('มีช่อง content (แจ้งเตือนมือถือขึ้นประโยค) + แบนเนอร์ในกล่อง + ปุ่มนอกกล่อง', () => {
+    const ad = { id: 1, image_url: 'https://x/a.webp', link_url: 'https://x', label: 'ลงโฆษณา', starts_on: null, ends_on: null, active: 1 };
+    const m = buildReminderEmbedMessage({ ...row, mention: '<@&9>' }, { hm: '23:00', round: 1, total: 1 }, ad, {});
+    expect(m.content).toBe('<@&9> 🔔 อย่าลืมล็อคอิน Khui AI น้า ⋆. 𐙚 ˚');
+    expect(m.embeds[0].image).toEqual({ url: 'https://x/a.webp' });
+    expect(String(m.embeds[0].description)).toContain('**23:00**');
+    expect(m.components).toHaveLength(2);
+    expect(m.allowed_mentions).toEqual({ parse: [], roles: ['9'] });
+  });
+  it('ไม่มีแท็กและไม่ได้ตั้งบรรทัดเรียก = ไม่มี content', () => {
+    const m = buildReminderEmbedMessage(row, { hm: '23:00', round: 1, total: 1 }, null, {});
+    expect('content' in m).toBe(false);
+    expect(m.embeds[0].image).toBeUndefined();
   });
 });

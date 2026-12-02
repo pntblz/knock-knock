@@ -1,7 +1,7 @@
 // ทำงานทุกนาทีจาก Cron Trigger: หาแจ้งเตือนที่ถึงเวลาแล้วส่ง
 import { DiscordError, isGuildAllowed, sendChannelMessage, type Env } from './discord';
 import { loadAds, loadSettings, type ReminderRow } from './db';
-import { buildReminderMessage } from './message';
+import { buildReminderEmbedMessage } from './message';
 import { dueSlots, pickAd, sqliteUtcToMs, type DueSlot } from './schedule';
 
 // Workers Free ยิง fetch ได้ ~50 ครั้งต่อรอบ — เผื่อไว้ ที่เหลือส่งรอบถัดไป (ย้อนดูได้ 5 นาที)
@@ -53,7 +53,7 @@ export async function runTick(env: Env, now = new Date()): Promise<{ sent: numbe
     attempts++;
     const ad = pickAd(ads, s.slot.slice(0, 10));
     try {
-      await sendChannelMessage(env, r.channel_id, buildReminderMessage(r, s, ad, settings));
+      await sendChannelMessage(env, r.channel_id, buildReminderEmbedMessage(r, s, ad, settings));
       sent++;
       if (r.last_error) await env.DB.prepare('UPDATE reminders SET last_error = NULL WHERE id = ?').bind(r.id).run();
     } catch (e) {

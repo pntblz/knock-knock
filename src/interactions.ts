@@ -22,7 +22,7 @@ import {
 } from './manage';
 import {
   buildHelpMessage,
-  buildReminderMessage,
+  buildReminderEmbedMessage,
   EPHEMERAL,
   HELP_CUSTOM_ID,
   IS_COMPONENTS_V2,
@@ -351,7 +351,7 @@ async function remind(env: Env, i: Interaction, sub: string, o: Record<string, s
         await sendChannelMessage(
           env,
           r.channel_id,
-          buildReminderMessage(r, { hm: now.hm, round: 1, total: times.length }, pickAd(ads, now.date), settings),
+          buildReminderEmbedMessage(r, { hm: now.hm, round: 1, total: times.length }, pickAd(ads, now.date), settings),
         );
       } catch (e) {
         throw new UserError(`ส่งไม่ได้ — ให้สิทธิ์บอท "View Channel" + "Send Messages" ใน <#${r.channel_id}> ก่อน\n-# ${String(e).slice(0, 200)}`);
@@ -443,13 +443,13 @@ async function owner(env: Env, i: Interaction, sub: string, o: Record<string, st
     case 'preview': {
       const [settings, ads] = await Promise.all([loadSettings(env.DB), loadAds(env.DB)]);
       const now = localParts(new Date(), 'Asia/Bangkok');
-      const msg = buildReminderMessage(
+      const msg = buildReminderEmbedMessage(
         { title: 'ตัวอย่างแจ้งเตือน', message: 'อย่าลืมส่งรายงานก่อน 17:00 นะ', days: 0b0111110, mention: null, created_by: userId(i) },
         { hm: now.hm, round: 2, total: 3 },
         pickAd(ads, now.date),
         settings,
       );
-      return { type: REPLY, data: { ...msg, flags: IS_COMPONENTS_V2 | EPHEMERAL } };
+      return { type: REPLY, data: { ...msg, flags: EPHEMERAL } };
     }
   }
   return reply('ไม่รู้จักคำสั่งย่อย');
